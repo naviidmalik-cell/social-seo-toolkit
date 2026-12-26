@@ -1,0 +1,4 @@
+rake-nltk
+vaderSentiment
+google-api-python-client
+nltk
