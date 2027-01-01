@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Social SEO toolkit for Malik software house growth system.
+"""Social SEO toolkit for Prime Prospect B2B growth work.
 
-Built 2026-12-26. Licence clean, own code. No scraping, no platform
-automation, no fake engagement. Works only on our own captions, scripts
-and comment exports.
+Licence clean, own code. No scraping, no platform automation, no fake
+engagement. Works only on our own captions, scripts and comment exports.
 
 Commands:
   qc        Check a caption against platform rules before posting.
@@ -13,8 +12,9 @@ Commands:
   sentiment Score comment text sentiment for weekly review.
 
 Hard rules enforced: hashtag caps (Instagram 5, TikTok 5, Facebook 5,
-LinkedIn 3, YouTube description 3), DM BRAND as only CTA (comment BRAND
-on YouTube), em dash ban, keyword in first line.
+LinkedIn 3, YouTube description 3), DM BRAND on Instagram, Facebook and
+TikTok, comment BRAND on YouTube, Lets connect on LinkedIn, em dash ban,
+keyword in first line.
 """
 
 import argparse
@@ -35,7 +35,7 @@ CTA_BY_PLATFORM = {
     "instagram": "DM BRAND",
     "tiktok": "DM BRAND",
     "facebook": "DM BRAND",
-    "linkedin": "DM BRAND",
+    "linkedin": "Lets connect",
     "youtube": "comment BRAND",
 }
 
@@ -49,7 +49,7 @@ HASHTAG_BANK = {
     "medspa": ["#MedSpaMarketing", "#MedicalSpa", "#AestheticsBusiness",
                "#BrandIdentity"],
     "buyer": ["#SaaSFounders", "#SmallBusinessOwners",
-              "#ProductMarketing", "#SaaSFounders", "#RestaurantBranding",
+              "#ProductMarketing", "#RestaurantBranding",
               "#RealEstateMarketing", "#USBusiness", "#UKBusiness",
               "#CanadianBusiness"],
 }
@@ -60,7 +60,14 @@ BANNED_PHRASES = [
 ]
 
 
+def _require_platform(platform):
+    if platform not in HASHTAG_CAPS:
+        choices = ", ".join(sorted(HASHTAG_CAPS))
+        raise ValueError(f"Unknown platform '{platform}'. Use one of: {choices}")
+
+
 def check_caption(platform, text, keyword=None):
+    _require_platform(platform)
     problems = []
     warnings = []
     tags = re.findall(r"#\w+", text)
@@ -95,13 +102,46 @@ def check_caption(platform, text, keyword=None):
     return problems, warnings
 
 
+def _add_unique(picked, tag):
+    if tag.lower() not in {item.lower() for item in picked}:
+        picked.append(tag)
+        return True
+    return False
+
+
 def build_hashtags(pillar, platform, seed=0):
+    """Return a rotated, duplicate free hashtag set within the cap.
+
+    The set keeps room for one buyer tag, then fills any remaining space
+    from the pillar pool. Duplicate tags in a bank can never repeat in
+    the output.
+    """
+    _require_platform(platform)
+    if pillar not in HASHTAG_BANK:
+        choices = ", ".join(sorted(HASHTAG_BANK))
+        raise ValueError(f"Unknown pillar '{pillar}'. Use one of: {choices}")
     cap = HASHTAG_CAPS[platform]
-    pool = HASHTAG_BANK[pillar][:]
+    pool = HASHTAG_BANK[pillar]
     buyer = HASHTAG_BANK["buyer"]
-    rotated = pool[seed % len(pool):] + pool[:seed % len(pool)]
-    picked = rotated[:max(cap - 1, 1)]
-    picked.append(buyer[seed % len(buyer)])
+    pool_start = seed % len(pool)
+    rotated_pool = pool[pool_start:] + pool[:pool_start]
+    buyer_start = seed % len(buyer)
+    rotated_buyer = buyer[buyer_start:] + buyer[:buyer_start]
+
+    picked = []
+    for tag in rotated_pool:
+        if len(picked) >= max(cap - 1, 1):
+            break
+        _add_unique(picked, tag)
+    for tag in rotated_buyer:
+        if len(picked) >= cap:
+            break
+        if _add_unique(picked, tag):
+            break
+    for tag in rotated_pool + rotated_buyer:
+        if len(picked) >= cap:
+            break
+        _add_unique(picked, tag)
     return picked[:cap]
 
 
@@ -143,6 +183,11 @@ def convert_timing(date_str, time_str, zone_name):
     local = naive.replace(tzinfo=ZoneInfo(zone_name))
     pkt = local.astimezone(ZoneInfo("Asia/Karachi"))
     return local, pkt
+
+
+def format_time(value):
+    """Format a datetime with AM or PM, for example 10:00 PM PKT."""
+    return value.strftime("%A %Y-%m-%d %I:%M %p %Z")
 
 
 def main():
@@ -192,8 +237,8 @@ def main():
         print(readability(args.text))
     elif args.cmd == "timing":
         local, pkt = convert_timing(args.date, args.time, args.zone)
-        print(f"Audience: {local.strftime('%A %Y-%m-%d %H:%M %Z')}")
-        print(f"Pakistan: {pkt.strftime('%A %Y-%m-%d %H:%M %Z')}")
+        print(f"Audience: {format_time(local)}")
+        print(f"Pakistan: {format_time(pkt)}")
     elif args.cmd == "sentiment":
         print(sentiment(args.text))
 
